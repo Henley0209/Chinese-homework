@@ -595,7 +595,8 @@ function createPanel(dialog,requireTeacher,getPassword){
 
  function renderOverview(data){
   const students=studentProgress(data);
-  const upcoming=students.filter(row=>row.remaining>0&&row.remaining<=3);
+  const isUpcoming=remaining=>remaining>0&&remaining<=3;
+  const upcoming=students.filter(row=>isUpcoming(row.remaining));
   const stats=overviewStats('学员统计',[
    ['学员总数',students.length],
    ['学员学习中',students.filter(row=>row.status==='学习中').length],
@@ -603,19 +604,23 @@ function createPanel(dialog,requireTeacher,getPassword){
    ['学员已结课',students.filter(row=>row.status==='已结课').length]
   ]);
   const byDate=new Map();
-  const lessonsByClass=new Map();
   for(const record of data.attendance){
    if(!byDate.has(record.date))byDate.set(record.date,new Set());
    if(attendedClass(record))byDate.get(record.date).add(record.studentId);
-   lessonsByClass.set(record.classId,Math.max(lessonsByClass.get(record.classId)??0,record.lesson));
   }
-  const remaining=data.classes.map(course=>course.hours?Math.max(0,course.hours-(lessonsByClass.get(course.id)??0)):null);
-  const completed=remaining.filter(hours=>hours===0).length;
+  const membersByClass=new Map();
+  for(const row of students){
+   if(!row.course)continue;
+   if(!membersByClass.has(row.course.id))membersByClass.set(row.course.id,[]);
+   membersByClass.get(row.course.id).push(row);
+  }
+  const populatedClasses=[...membersByClass.values()];
   const classStats=overviewStats('班级统计',[
    ['班级总数',data.classes.length],
-   ['班级学习中',data.classes.length-completed],
-   ['班级即将结课（剩余 1–7 节）',remaining.filter(hours=>hours>0&&hours<8).length],
-   ['班级已结课',completed]
+   ['班级学习中',populatedClasses.filter(members=>members.some(row=>row.status==='学习中')).length],
+   ['班级即将结课（≤3 课时）',populatedClasses.filter(members=>
+    members.some(row=>isUpcoming(row.remaining))&&members.every(row=>row.remaining===0||isUpcoming(row.remaining))).length],
+   ['班级已结课',populatedClasses.filter(members=>members.every(row=>row.status==='已结课')).length]
   ]);
   const daily=[...byDate.keys()].sort().map(date=>({label:date.replaceAll('-','/'),total:byDate.get(date).size}));
   const dailySection=element('section');

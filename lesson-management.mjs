@@ -77,7 +77,7 @@ function studentProgress(data){
   const remaining=total===null?null:Math.max(0,total-used);
   const progress=total?Math.round(used/total*100)+'%':'—';
   const status=!course?'待分班':remaining===0?'已结课':course.end&&course.end<currentDate?'计划已到期':'学习中';
-  return {student,course,total,attended,absent,leave,used,remaining,progress,status};
+  return {student,course,total,recorded,attended,absent,leave,used,remaining,progress,status};
  });
 }
 
@@ -631,6 +631,75 @@ function createPanel(dialog,requireTeacher,getPassword){
    element('p','共享库中的签到会自动计入课时。出勤、补课和缺勤各计 1 课时，请假只记录次数。'));
  }
 
+ function showAttendedFill(container,data,students){
+  const form=element('form');
+  form.className='lesson-form';
+  form.setAttribute('aria-label','向下填充已上课时');
+  const start=element('select');
+  const end=element('select');
+  const summary=element('p');
+  summary.className='lesson-wide';
+  summary.setAttribute('role','status');
+  const controls=element('div');
+  controls.className='lesson-toolbar';
+  const apply=element('button','应用填充');
+  apply.type='submit';
+  apply.className='primary';
+  controls.append(apply,button('取消填充',()=>container.replaceChildren()));
+
+  function option(row,index){
+   return new Option('第 '+(index+1)+' 行 · '+studentName(row.student)+
+    (row.course?' · '+classLabel(row.course):'')+' · 已上 '+row.attended+' 课时',String(index));
+  }
+
+  start.required=end.required=true;
+  start.append(...students.slice(0,-1).map(option));
+  function updateEnd(){
+   const first=Number(start.value);
+   end.replaceChildren(new Option('请选择截止学员',''),
+    ...students.slice(first+1).map((row,index)=>option(row,first+1+index)));
+   preview();
+  }
+  function preview(){
+   const count=end.value===''?0:Number(end.value)-Number(start.value);
+   apply.disabled=count<1||count>500;
+   summary.textContent=count>500?'每次最多填充 500 位学员，请缩小范围。':
+    count?'将 '+students[Number(start.value)].attended+' 课时复制到下方 '+count+' 位学员。':
+    '请选择截止学员。填充只作用于当前筛选结果。';
+  }
+  for(const [text,input] of [['复制自学员',start],['填充至学员',end]]){
+   const label=element('label',text);
+   label.append(input);
+   form.append(label);
+  }
+  start.addEventListener('change',updateEnd);
+  end.addEventListener('change',preview);
+  form.append(summary,controls);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(apply.disabled)return;
+   try{
+    requireTeacher();
+    requireWritable(data);
+    const from=Number(start.value);
+    const value=students[from].attended;
+    const records=students.slice(from+1,Number(end.value)+1).map(row=>({
+     ...row.student,attendedAdjustment:value-row.recorded
+    }));
+    apply.disabled=start.disabled=end.disabled=true;
+    const saved=await mutate('admin-save',{revision:shared.revision,group:'students',records},
+     '已向下填充 '+records.length+' 位学员的已上课时。');
+    if(!saved){
+     start.disabled=end.disabled=false;
+     preview();
+    }
+   }catch(error){message.textContent=error.message;}
+  });
+  container.replaceChildren(form);
+  updateEnd();
+  start.focus();
+ }
+
  function renderRecords(data){
   const toolbar=element('div');
   toolbar.className='lesson-toolbar';
@@ -644,11 +713,12 @@ function createPanel(dialog,requireTeacher,getPassword){
   function edit(item){
    return button('编辑',()=>render(item));
   }
+  const progress=view==='students'?studentProgress(data):null;
   let headers;
   let rows;
-  if(view==='students'){
+  if(progress){
    headers=['学生姓名','联系电话','所在班级','报名日期','总课时','已上课时','缺勤课时','请假次数','已消耗课时','剩余课时','课程进度','预计结束日期','学习状态'];
-   rows=studentProgress(data).map(row=>[
+   rows=progress.map(row=>[
     studentName(row.student),row.student.phone,row.course?classLabel(row.course):'',row.student.enrolled,
     row.total,row.attended,row.absent,row.leave,row.used,row.remaining,row.progress,row.course?.end,row.status,edit(row.student)
    ]);
@@ -678,17 +748,32 @@ function createPanel(dialog,requireTeacher,getPassword){
   search.value=searches[page]??'';
   actions.append(search);
   const results=element('div');
+  const fillPanel=progress?element('div'):null;
+  let visibleStudents=[];
+  const fill=progress?button('已上课时向下填充',()=>showAttendedFill(fillPanel,data,visibleStudents)):null;
+  if(fill)actions.insertBefore(fill,search);
   const searchableRows=rows.map(row=>row.slice(0,-1).map(searchText).join(' '));
   function filter(){
    searches[page]=search.value;
    const terms=searchText(search.value).trim().split(/\s+/).filter(Boolean);
-   const matches=terms.length?rows.filter((row,i)=>terms.every(term=>searchableRows[i].includes(term))):rows;
+   const matches=[];
+   visibleStudents=[];
+   for(const [i,row] of rows.entries()){
+    if(!terms.every(term=>searchableRows[i].includes(term)))continue;
+    matches.push(row);
+    if(progress)visibleStudents.push(progress[i]);
+   }
+   if(fill){
+    fill.disabled=visibleStudents.length<2;
+    fillPanel.replaceChildren();
+   }
    const visibleTable=table(tabs[page],columns,matches,rows.length?'没有找到匹配的记录。':empty);
    if(page==='students')disconnectStudentScroll?.();
    results.replaceChildren(visibleTable);
    if(page==='students')disconnectStudentScroll=matches.length?addStudentScroll(results,visibleTable):undefined;
   }
   search.addEventListener('input',filter);
+  if(fillPanel)content.append(fillPanel);
   content.append(results);
   filter();
  }

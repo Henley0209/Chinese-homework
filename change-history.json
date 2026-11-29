@@ -2206,6 +2206,14 @@
       "changes": [
         "Fill down attended hours in the filtered student table"
       ]
+    },
+    {
+      "version": "V0275",
+      "updatedAt": "2026-11-29T16:24:07Z",
+      "commit": "74a2c72bb513c8e29263ecda5961ad822a58b72d",
+      "changes": [
+        "Derive class dashboard status from student progress"
+      ]
     }
   ]
 }

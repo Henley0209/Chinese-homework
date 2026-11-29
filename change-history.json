@@ -2198,6 +2198,14 @@
       "changes": [
         "Require manual playback for homepage and quiz music"
       ]
+    },
+    {
+      "version": "V0274",
+      "updatedAt": "2026-11-29T16:12:14Z",
+      "commit": "84e8f8d4f2b519b8c5edc879e3a8773c07a0bdc7",
+      "changes": [
+        "Fill down attended hours in the filtered student table"
+      ]
     }
   ]
 }

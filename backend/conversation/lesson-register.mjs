@@ -21,6 +21,17 @@ async function passwordHash(password,salt){
  return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:encoder.encode(salt),iterations:100000},key,256));
 }
 
+function logLoginFailure(action,status){
+ if(action!=='teacher-login'&&action!=='admin-login')return;
+ const reason={
+  401:'invalid_credentials',
+  403:'missing_client_ip',
+  429:'rate_limited',
+  503:'service_unavailable'
+ }[status];
+ console.warn({event:'lesson_login_failed',action,status,reason:reason??'unexpected_response'});
+}
+
 export async function handleLessonRegister(request,env,json,readBytes){
  if(!env.LESSON_REGISTER)return json({error:'课时共享服务尚未启用。'},503);
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'需要 JSON 请求。'},415);
@@ -31,12 +42,20 @@ export async function handleLessonRegister(request,env,json,readBytes){
  try{
   const store=env.LESSON_REGISTER.get(env.LESSON_REGISTER.idFromName('training-center'));
   const ip=request.headers.get('CF-Connecting-IP');
-  if(!ip)return json({error:'无法确认登录来源。'},403);
+  if(!ip){
+   logLoginFailure(body.action,403);
+   return json({error:'无法确认登录来源。'},403);
+  }
   const response=await store.fetch('https://lesson-register/api',{
    method:'POST',body:JSON.stringify({body,client:await hash(ip)})
   });
-  return json(await response.json(),response.status);
- }catch{return json({error:'课时共享服务暂时不可用，请稍后重试。'},503);}
+  const result=await response.json();
+  if(!response.ok)logLoginFailure(body.action,response.status);
+  return json(result,response.status);
+ }catch{
+  logLoginFailure(body.action,503);
+  return json({error:'课时共享服务暂时不可用，请稍后重试。'},503);
+ }
 }
 
 async function rows(storage,group){

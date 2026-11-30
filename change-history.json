@@ -2214,6 +2214,14 @@
       "changes": [
         "Derive class dashboard status from student progress"
       ]
+    },
+    {
+      "version": "V0276",
+      "updatedAt": "2026-11-30T21:37:30+07:00",
+      "commit": "bfea3d9f2a77b35a7248b0a38ca37d2aa5442d7c",
+      "changes": [
+        "Persist lesson login failure logs in Cloudflare Workers"
+      ]
     }
   ]
 }

@@ -2230,6 +2230,14 @@
       "changes": [
         "Select the teaching instructor when recording attendance"
       ]
+    },
+    {
+      "version": "V0278",
+      "updatedAt": "2026-12-02T09:36:51Z",
+      "commit": "c8967e519627e05825c3820a3be8b28abfaccb3b",
+      "changes": [
+        "Grant new classes to all existing teachers"
+      ]
     }
   ]
 }

@@ -165,7 +165,7 @@ export class LessonRegister {
   const {action}=body;
   if(action==='admin-login'||action==='teacher-login'){
    if(!await this.rateLimit(client))return reply('尝试次数过多，请五分钟后重试。',429);
-   if(!filled(body.password,128))return reply('用户名或密码不正确。',401);
+   if(!filled(body.password,action==='admin-login'?128:Infinity))return reply('用户名或密码不正确。',401);
    if(action==='admin-login'){
     if(!await isTeacherPassword(body.password))return reply('教师工具密码不正确。',401);
     return this.session('admin');
@@ -213,9 +213,9 @@ export class LessonRegister {
    const password=body.password??'';
    const changingPassword=password!=='';
    if(!/^[a-z0-9._-]{3,40}$/.test(username)||username==='admin'||!filled(body.name,80)||
-    (!body.replace&&!changingPassword)||(changingPassword&&(!filled(password,128)||password.length<10))||!Array.isArray(body.classIds)||
+    (!body.replace&&!changingPassword)||(changingPassword&&!filled(password,Infinity))||!Array.isArray(body.classIds)||
     !body.classIds.length||!body.classIds.every(id)){
-    return reply('请填写有效用户名、姓名、至少 10 位密码并选择班级。');
+    return reply('请填写有效用户名、姓名、密码并选择班级。');
    }
    const rates={};
    try{

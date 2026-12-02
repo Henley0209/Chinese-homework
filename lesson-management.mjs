@@ -387,19 +387,19 @@ function createPanel(dialog,requireTeacher,getPassword){
   for(const [key,label,value] of [
    ['username','用户名（字母、数字、点、下划线或连字符）',account.username],
    ['name','教师姓名',account.name],
-   ['password',account.username?'新密码（留空则保留原密码）':'密码（至少 10 位）']
+   ['password',account.username?'新密码（留空则保留原密码）':'密码']
   ]){
    const wrapper=element('label',label);
    const field=element('input');
    field.name=key;
    field.required=key!=='password'||!account.username;
    field.value=value??'';
-   field.maxLength=key==='username'?40:key==='name'?80:128;
+   if(key!=='password')field.maxLength=key==='username'?40:80;
    if(key==='username'){
     field.pattern='[a-zA-Z0-9._\\-]{3,40}';
     field.readOnly=Boolean(account.username);
    }
-   if(key==='password'){field.type='password';field.minLength=10;field.autocomplete='new-password';}
+   if(key==='password'){field.type='password';field.autocomplete='new-password';}
    wrapper.append(field);
    form.append(wrapper);
   }

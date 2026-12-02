@@ -63,14 +63,16 @@ test('teachers can only read authorized rosters and save selected students once'
   students:students.map((student,i)=>({...student,code:'old-'+i})),attendance:[]};
  await call('admin-migrate',{token:admin,revision:0,data});
  assert.deepEqual(await call('admin-migrate',{token:admin,revision:1,data}),{revision:1});
+ const shortPassword='a';
+ const longPassword='教师密码'.repeat(40);
  const teacher={username:'teacher01',name:'李老师',classIds:[classId]};
  await call('admin-account',{...teacher,token:admin},400);
- await call('admin-account',{...teacher,token:admin,password:'example-pass-123',rate60:'100.25',rate90:'140'});
+ await call('admin-account',{...teacher,token:admin,password:shortPassword,rate60:'100.25',rate90:'140'});
  await call('admin-account',{...teacher,token:admin,replace:true,rate60:'-1'},400);
  assert.deepEqual((await call('admin-read',{token:admin})).accounts[0],
   {...teacher,disabled:false,rate60:10025,rate90:14000});
  await call('teacher-login',{username:'teacher01',password:'wrong-pass'},401);
- const {token}=await call('teacher-login',{username:'TEACHER01',password:'example-pass-123'});
+ const {token}=await call('teacher-login',{username:'TEACHER01',password:shortPassword});
  await call('admin-read',{token},403);
  const teacherSession=[...values.entries()].find(([key,value])=>key.startsWith('session:')&&value.user==='teacher01');
  assert.ok(teacherSession[1].expires>Date.now()+29*86400000);
@@ -80,7 +82,7 @@ test('teachers can only read authorized rosters and save selected students once'
  assert.equal(profile.username,teacher.username);
  await call('admin-account',{...teacher,token:admin,name:'新姓名',replace:true,password:''});
  assert.equal((await call('teacher-classes',{token})).name,'新姓名');
- await call('teacher-login',{username:'teacher01',password:'example-pass-123'});
+ await call('teacher-login',{username:'teacher01',password:shortPassword});
  await call('admin-account',{...teacher,token:admin,replace:true});
  await call('teacher-roster',{token,classId:otherClass,date:today},403);
  const future=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
@@ -130,10 +132,10 @@ test('teachers can only read authorized rosters and save selected students once'
  const edited=(await call('admin-read',{token:admin})).data.attendance[0];
  assert.equal(edited.durationMinutes,90);
  assert.equal(edited.teacherUsername,'teacher01');
- await call('admin-account',{...teacher,token:admin,replace:true,password:'replacement-example'});
+ await call('admin-account',{...teacher,token:admin,replace:true,password:longPassword});
  await call('teacher-classes',{token},401);
- await call('teacher-login',{username:'teacher01',password:'example-pass-123'},401);
- const renewed=await call('teacher-login',{username:'teacher01',password:'replacement-example'});
+ await call('teacher-login',{username:'teacher01',password:shortPassword},401);
+ const renewed=await call('teacher-login',{username:'teacher01',password:longPassword});
  const substituteEntry={...entry,token:renewed.token,date:yesterday,submissionId:crypto.randomUUID(),teacherUsername:substitute.username};
  await call('teacher-submit',{...substituteEntry,teacherUsername:''},400);
  await call('teacher-submit',{...substituteEntry,teacherUsername:'teacher03'},409);

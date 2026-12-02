@@ -11,7 +11,7 @@ const status=$('status');
 const submit=$('save');
 const logout=$('logout');
 const rememberedKey='qinglan-teacher-attendance-session-v1';
-let token='',rosterRequest=0,submitting=false;
+let token='',loginUsername='',rosterRequest=0,submitting=false;
 let retry=null;
 const tell=message=>{status.textContent=message;};
 
@@ -27,7 +27,7 @@ function readyToSubmit(){
  const {start,end,date}=dates();
  return !submitting&&[start,end,date].every(lessonDate)&&start<=date&&date<=end&&
   Boolean(controls.classId.value)&&['60','90'].includes(controls.durationMinutes.value)&&
-  Boolean(controls.topic.value.trim())&&Boolean(controls.content.value.trim())&&selected().length>0;
+  Boolean(controls.teacherUsername.value)&&Boolean(controls.topic.value.trim())&&Boolean(controls.content.value.trim())&&selected().length>0;
 }
 
 function updateSubmit(){
@@ -71,6 +71,7 @@ logout.addEventListener('click',()=>{
 async function openSession(sessionToken){
  const result=await lessonApi('teacher-classes',{token:sessionToken});
  token=sessionToken;
+ loginUsername=result.username;
  rememberToken(sessionToken);
  $('name').textContent='当前教师：'+result.name;
  const labels=classLabels(result.classes);
@@ -131,15 +132,24 @@ async function loadRoster(){
  progress.hidden=true;
  roster.textContent='';
  submit.disabled=true;
- if(!classId){roster.textContent=controls.classId.options.length>1?'请选择班级。':'当前账号暂无授权班级，请联系管理员。';return;}
+ if(!classId){
+  controls.teacherUsername.replaceChildren(new Option('请先选择班级',''));
+  roster.textContent=controls.classId.options.length>1?'请选择班级。':'当前账号暂无授权班级，请联系管理员。';
+  return;
+ }
  if(![start,end,date].every(lessonDate)||date<start||date>end){
   roster.textContent='请先填写有效的日期范围和实际签到日期。';
   return;
  }
  roster.textContent='正在读取班级名单…';
  try{
-  const {students,lesson,remaining}=await lessonApi('teacher-roster',{token,classId,date});
+  const {students,lesson,remaining,teachers}=await lessonApi('teacher-roster',{token,classId,date});
   if(request!==rosterRequest)return;
+  const previousTeacher=controls.teacherUsername.value;
+  controls.teacherUsername.replaceChildren(new Option('请选择本节课教师',''),
+   ...teachers.map(({username,name})=>new Option(
+    teachers.some(other=>other.username!==username&&other.name===name)?name+'（'+username+'）':name,username)));
+  controls.teacherUsername.value=teachers.some(teacher=>teacher.username===previousTeacher)?previousTeacher:loginUsername;
   if(Number.isInteger(lesson)){
    const day=date===controls.date.options[0].value?'今天':'昨天';
    progress.textContent=day+'是第 '+lesson+' 课时，'+(Number.isInteger(remaining)?'本班级还剩 '+remaining+' 课时':'本班级尚未设置总课时');
@@ -159,12 +169,16 @@ async function loadRoster(){
  }catch(error){
   if(request!==rosterRequest)return;
   if(error.status===401)sessionError(error);
-  else roster.textContent=error.message;
+  else{
+   controls.teacherUsername.replaceChildren(new Option('暂时无法读取教师名单',''));
+   roster.textContent=error.message;
+  }
  }
 }
 
 for(const key of ['start','end','date','classId']){
  controls[key].addEventListener('change',()=>{
+  if(key==='classId')controls.teacherUsername.replaceChildren(new Option('请选择本节课教师',''));
   if(key==='start'&&controls.start.value>controls.end.value)controls.end.value=controls.start.value;
   if(key==='date'){
    const {start,end,date}=dates();
@@ -182,7 +196,7 @@ form.addEventListener('submit',async event=>{
  if(!readyToSubmit())return;
  const studentIds=selected();
  const values={...dates(),classId:controls.classId.value,studentIds,durationMinutes:Number(controls.durationMinutes.value),
-  topic:controls.topic.value.trim(),content:controls.content.value.trim()};
+  teacherUsername:controls.teacherUsername.value,topic:controls.topic.value.trim(),content:controls.content.value.trim()};
  const signature=JSON.stringify(values);
  if(retry?.signature!==signature)retry={signature,id:crypto.randomUUID()};
  const currentToken=token;

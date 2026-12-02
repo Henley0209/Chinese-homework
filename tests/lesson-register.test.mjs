@@ -77,6 +77,7 @@ test('teachers can only read authorized rosters and save selected students once'
  const profile=await call('teacher-classes',{token});
  assert.deepEqual(profile.classes,[{id:classId,code:'C01',name:'中文一班'}]);
  assert.deepEqual(profile.dates,[today,yesterday]);
+ assert.equal(profile.username,teacher.username);
  await call('admin-account',{...teacher,token:admin,name:'新姓名',replace:true,password:''});
  assert.equal((await call('teacher-classes',{token})).name,'新姓名');
  await call('teacher-login',{username:'teacher01',password:'example-pass-123'});
@@ -84,8 +85,12 @@ test('teachers can only read authorized rosters and save selected students once'
  await call('teacher-roster',{token,classId:otherClass,date:today},403);
  const future=new Date(Date.parse(today)+86400000).toISOString().slice(0,10);
  await call('teacher-roster',{token,classId,date:future},400);
+ const substitute={username:'teacher02',name:'王老师',classIds:[classId]};
+ await call('admin-account',{...substitute,token:admin,password:'example-pass-456'});
+ await call('admin-account',{username:'teacher03',name:'陈老师',classIds:[otherClass],token:admin,password:'example-pass-789'});
  const roster=await call('teacher-roster',{token,classId,date:today});
  assert.deepEqual([roster.lesson,roster.remaining],[1,3]);
+ assert.deepEqual(roster.teachers,[teacher,substitute].map(({username,name})=>({username,name})));
  assert.deepEqual(new Map(roster.students.map(student=>[student.id,student])),
   new Map(students.map(({id,name})=>[id,{id,name,recorded:false}])));
  const entry={token,classId,date:today,start:yesterday,end:today,studentIds:[students[0].id],
@@ -129,7 +134,19 @@ test('teachers can only read authorized rosters and save selected students once'
  await call('teacher-classes',{token},401);
  await call('teacher-login',{username:'teacher01',password:'example-pass-123'},401);
  const renewed=await call('teacher-login',{username:'teacher01',password:'replacement-example'});
- await call('teacher-submit',{...entry,token:renewed.token,date:yesterday,submissionId:crypto.randomUUID()});
+ const substituteEntry={...entry,token:renewed.token,date:yesterday,submissionId:crypto.randomUUID(),teacherUsername:substitute.username};
+ await call('teacher-submit',{...substituteEntry,teacherUsername:''},400);
+ await call('teacher-submit',{...substituteEntry,teacherUsername:'teacher03'},409);
+ await call('teacher-submit',substituteEntry);
+ await call('teacher-submit',substituteEntry);
+ await call('teacher-submit',{...substituteEntry,teacherUsername:teacher.username},409);
+ const substituteRecord=(await call('admin-read',{token:admin})).data.attendance.find(item=>item.date===yesterday);
+ assert.equal(substituteRecord.teacher,substitute.name);
+ assert.equal(substituteRecord.teacherUsername,substitute.username);
+ await call('admin-disable',{token:admin,username:substitute.username});
+ assert.deepEqual((await call('teacher-roster',{token:renewed.token,classId,date:yesterday})).teachers,
+  [{username:teacher.username,name:teacher.name}]);
+ await call('teacher-submit',{...substituteEntry,studentIds:[students[1].id],submissionId:crypto.randomUUID()},409);
  const {revision}=await call('admin-read',{token:admin});
  const classWithoutDetails={id:crypto.randomUUID()};
  const anotherClass={id:crypto.randomUUID(),end:yesterday};
@@ -140,7 +157,7 @@ test('teachers can only read authorized rosters and save selected students once'
   records:[{id:anotherClass.id,start:today,end:yesterday}]},400);
  await call('admin-account',{...teacher,token:admin,replace:true,classIds:[classId,classWithoutDetails.id]});
  const noHours=await call('teacher-roster',{token:renewed.token,classId:classWithoutDetails.id,date:today});
- assert.deepEqual(noHours,{lesson:1,remaining:null,students:[]});
+ assert.deepEqual(noHours,{lesson:1,remaining:null,students:[],teachers:[{username:teacher.username,name:teacher.name}]});
  await call('admin-disable',{token:admin,username:'teacher01'});
  await call('teacher-classes',{token:renewed.token},401);
  const disabled=(await call('admin-read',{token:admin})).accounts[0];

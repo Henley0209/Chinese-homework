@@ -303,9 +303,10 @@ export class LessonRegister {
     if(course)classes.push(select(course,['id','code','name']));
    }
    const dates=attendanceDates();
-   if(body.action==='teacher-classes')return Response.json({name:account.name,classes,dates});
+   if(body.action==='teacher-classes')return Response.json({name:account.name,username:account.username,classes,dates});
    const selectedCourse=classes.find(course=>course.id===body.classId);
    if(!selectedCourse)return reply('该班级未授权给当前教师。',403);
+   const canTeach=teacher=>teacher&&!teacher.disabled&&teacher.classIds.includes(selectedCourse.id);
    const classRecords=async()=> (await rows(storage,'attendance')).filter(item=>item.classId===body.classId);
    const students=(await rows(storage,'students')).filter(student=>student.classId===body.classId)
     .sort(compareStudents);
@@ -315,7 +316,9 @@ export class LessonRegister {
     const course=await storage.get('classes:'+body.classId);
     const lesson=classLesson(records,body.date);
     const recorded=new Set(records.filter(item=>item.date===body.date).map(item=>item.studentId));
-    return Response.json({lesson,remaining:course.hours?Math.max(0,course.hours-lesson):null,
+    const teachers=[...(await storage.list({prefix:'account:'})).values()]
+     .filter(canTeach).map(item=>select(item,['username','name']));
+    return Response.json({lesson,teachers,remaining:course.hours?Math.max(0,course.hours-lesson):null,
      students:students.map(item=>({...select(item,['id','name']),recorded:recorded.has(item.id)}))});
    }
    if(body.action!=='teacher-submit')return reply('操作无效。',404);
@@ -325,11 +328,17 @@ export class LessonRegister {
     body.studentIds.length>500||new Set(body.studentIds).size!==body.studentIds.length){
     return reply('请填写有效的上课日期、上课时长、点名名单、上课主题和学习内容。');
    }
+   const teacherUsername=Object.hasOwn(body,'teacherUsername')?body.teacherUsername:account.username;
+   if(typeof teacherUsername!=='string'||!/^[a-z0-9._-]{3,40}$/.test(teacherUsername))return reply('请选择有效的本节课教师。');
    const submissionKey='submission:'+auth.user+':'+submissionId;
-   const signature=JSON.stringify([body.classId,date,start,end,topic,content,body.studentIds,durationMinutes]);
+   const signatureValues=[body.classId,date,start,end,topic,content,body.studentIds,durationMinutes];
+   if(teacherUsername!==account.username)signatureValues.push(teacherUsername);
+   const signature=JSON.stringify(signatureValues);
    const previous=await storage.get(submissionKey);
    if(previous)return previous.signature===signature?Response.json({count:previous.count}):reply('提交内容已更改，请重新点名。',409);
    if(!dates.includes(date))return reply('实际签到日期只可选择今天或昨天。');
+   const teacher=teacherUsername===account.username?account:await storage.get('account:'+teacherUsername);
+   if(!canTeach(teacher))return reply('所选教师已停用或没有该班级权限，请刷新后重新选择。',409);
    const studentIds=new Set(students.map(item=>item.id));
    if(body.studentIds.some(studentId=>!studentIds.has(studentId)))return reply('班级名单已变化，请重新选择班级。',409);
    const records=await classRecords();
@@ -340,14 +349,14 @@ export class LessonRegister {
    const lesson=classLesson(records,date);
    if(!integer(lesson,10000))return reply('课次已达到上限，请联系管理员。',409);
    for(const studentId of body.studentIds){
-    const record={id:crypto.randomUUID(),date,studentId,classId:body.classId,lesson,teacher:account.name,teacherUsername:account.username,
+    const record={id:crypto.randomUUID(),date,studentId,classId:body.classId,lesson,teacher:teacher.name,teacherUsername,
      topic:topic.trim(),content:content.trim(),status:'出勤',durationMinutes};
     await storage.put('attendance:'+record.id,record);
    }
    await storage.put('revision',(await storage.get('revision')??0)+1);
    await storage.put(submissionKey,{signature,count:body.studentIds.length});
    await queueAttendanceNotice(storage,this.env,auth.user+':'+submissionId,{
-    teacher:account.name,course:[selectedCourse.code,selectedCourse.name].filter(Boolean).join(' · ')||'未命名班级',
+    teacher:teacher.name,course:[selectedCourse.code,selectedCourse.name].filter(Boolean).join(' · ')||'未命名班级',
     date,minutes:durationMinutes,count:body.studentIds.length,topic:topic.trim(),content:content.trim()
    });
    return Response.json({count:body.studentIds.length});

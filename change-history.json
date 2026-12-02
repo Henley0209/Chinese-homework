@@ -2238,6 +2238,14 @@
       "changes": [
         "Grant new classes to all existing teachers"
       ]
+    },
+    {
+      "version": "V0279",
+      "updatedAt": "2026-12-02T09:40:08Z",
+      "commit": "9ce27a0193759c6cd17121634af31b15a3134f24",
+      "changes": [
+        "Remove teacher password length limits"
+      ]
     }
   ]
 }

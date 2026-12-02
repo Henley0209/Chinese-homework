@@ -2222,6 +2222,14 @@
       "changes": [
         "Persist lesson login failure logs in Cloudflare Workers"
       ]
+    },
+    {
+      "version": "V0277",
+      "updatedAt": "2026-12-02T09:18:31Z",
+      "commit": "9520737a8f7a462ebb89bf6cbf261fff33049d82",
+      "changes": [
+        "Select the teaching instructor when recording attendance"
+      ]
     }
   ]
 }

@@ -155,9 +155,23 @@ test('teachers can only read authorized rosters and save selected students once'
  assert.equal(afterClassSave.data.classes.find(course=>course.id===classWithoutDetails.id).hours,null);
  await call('admin-save',{token:admin,revision:afterClassSave.revision,group:'classes',
   records:[{id:anotherClass.id,start:today,end:yesterday}]},400);
+ for(const account of afterClassSave.accounts){
+  const originalClassId=account.username==='teacher03'?otherClass:classId;
+  assert.deepEqual(account.classIds,[originalClassId,classWithoutDetails.id,anotherClass.id]);
+ }
+ assert.equal(afterClassSave.accounts.find(account=>account.username===substitute.username).disabled,true);
+ assert.ok((await call('teacher-classes',{token:renewed.token})).classes.some(course=>course.id===classWithoutDetails.id));
  await call('admin-account',{...teacher,token:admin,replace:true,classIds:[classId,classWithoutDetails.id]});
+ await call('admin-save',{token:admin,revision:afterClassSave.revision,group:'classes',
+  records:[{...anotherClass,name:'已编辑的班级'}]});
+ const afterClassEdit=await call('admin-read',{token:admin});
+ assert.deepEqual(afterClassEdit.accounts[0].classIds,[classId,classWithoutDetails.id]);
+ const migratedClass={id:crypto.randomUUID()};
+ await call('admin-migrate',{token:admin,revision:afterClassEdit.revision,data:{classes:[migratedClass],students:[],attendance:[]}});
+ const afterMigration=await call('admin-read',{token:admin});
+ assert.ok(afterMigration.accounts.every(account=>account.classIds.includes(migratedClass.id)));
  const noHours=await call('teacher-roster',{token:renewed.token,classId:classWithoutDetails.id,date:today});
- assert.deepEqual(noHours,{lesson:1,remaining:null,students:[],teachers:[{username:teacher.username,name:teacher.name}]});
+ assert.deepEqual(noHours,{lesson:1,remaining:null,students:[],teachers:[{username:teacher.username,name:teacher.name},{username:'teacher03',name:'陈老师'}]});
  await call('admin-disable',{token:admin,username:'teacher01'});
  await call('teacher-classes',{token:renewed.token},401);
  const disabled=(await call('admin-read',{token:admin})).accounts[0];

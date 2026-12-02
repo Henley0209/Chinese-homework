@@ -214,7 +214,7 @@ export class LessonRegister {
    const changingPassword=password!=='';
    if(!/^[a-z0-9._-]{3,40}$/.test(username)||username==='admin'||!filled(body.name,80)||
     (!body.replace&&!changingPassword)||(changingPassword&&(!filled(password,128)||password.length<10))||!Array.isArray(body.classIds)||
-    body.classIds.length>100||!body.classIds.length||!body.classIds.every(id)){
+    !body.classIds.length||!body.classIds.every(id)){
     return reply('请填写有效用户名、姓名、至少 10 位密码并选择班级。');
    }
    const rates={};
@@ -226,12 +226,12 @@ export class LessonRegister {
    const newSalt=changingPassword?crypto.randomUUID():null;
    const newDigest=newSalt?await passwordHash(password,newSalt):null;
    return this.storage.transaction(async storage=>{
-    for(const classId of body.classIds){
-     if(!await storage.get('classes:'+classId))return reply('所选班级已不存在。');
-    }
+    const classes=await storage.list({prefix:'classes:'});
+    const classIds=[...new Set(body.classIds)];
+    if(classIds.some(classId=>!classes.has('classes:'+classId)))return reply('所选班级已不存在。');
     const existing=await storage.get('account:'+username);
     if(Boolean(existing)!==Boolean(body.replace))return reply(existing?'该用户名已存在，请编辑原账号。':'账号已不存在，请刷新后重试。',409);
-    await storage.put('account:'+username,{username,name:body.name.trim(),classIds:[...new Set(body.classIds)],
+    await storage.put('account:'+username,{username,name:body.name.trim(),classIds,
      salt:newSalt??existing.salt,digest:newDigest??existing.digest,disabled:existing?.disabled??false,
      ...Object.fromEntries(payBands.map(({field})=>[field,Object.hasOwn(rates,field)?rates[field]:existing?.[field]??null]))});
     return Response.json({});
@@ -275,17 +275,27 @@ export class LessonRegister {
     })];
    });
    if(changes.every(([,records])=>!records.length))return Response.json({revision:current.revision});
+   const newClassIds=[];
    for(const [group,records] of changes){
     if(records.some(item=>!validRecord(group,item))||new Set(records.map(item=>item.id)).size!==records.length){
      return reply('记录格式无效。');
     }
     const merged=new Map(current.data[group].map(item=>[item.id,item]));
-    for(const item of records)merged.set(item.id,item);
+    for(const item of records){
+     if(group==='classes'&&!merged.has(item.id))newClassIds.push(item.id);
+     merged.set(item.id,item);
+    }
     current.data[group]=[...merged.values()];
    }
    if(!validData(current.data))return reply('记录、班级编号或签到重复，或引用了无效班级或学员。');
    for(const [group,records] of changes){
     for(const item of records)await storage.put(group+':'+item.id,select(item,columns[group]));
+   }
+   if(newClassIds.length){
+    for(const [key,account] of await storage.list({prefix:'account:'})){
+     const classIds=[...new Set([...account.classIds,...newClassIds])];
+     await storage.put(key,{...account,classIds});
+    }
    }
    const revision=current.revision+1;
    await storage.put('revision',revision);

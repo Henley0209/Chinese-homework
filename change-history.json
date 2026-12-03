@@ -2262,6 +2262,14 @@
       "changes": [
         "Support multiple class teachers and weekly schedule selections"
       ]
+    },
+    {
+      "version": "V0282",
+      "updatedAt": "2026-12-03T07:54:11Z",
+      "commit": "8b0a1ded4a4679d9563cf4a77a90f57b944409b7",
+      "changes": [
+        "Limit class time choices to 08:00 through 23:30"
+      ]
     }
   ]
 }

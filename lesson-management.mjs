@@ -8,8 +8,8 @@ import {monthlyPayroll,payrollGroup} from './lesson-payroll-chart.mjs?v=1';
 const storageKey='qinglan-lesson-management-v1';
 const durationOptions=[[60,'1 小时'],[90,'1.5 小时']];
 const weekdays=['周一','周二','周三','周四','周五','周六','周日'];
-const halfHours=Array.from({length:48},(_,index)=>
- String(Math.floor(index/2)).padStart(2,'0')+(index%2?':30':':00'));
+const halfHours=Array.from({length:(24-8)*2},(_,index)=>
+ String(8+Math.floor(index/2)).padStart(2,'0')+(index%2?':30':':00'));
 const statuses=['出勤','补课','缺勤','请假'];
 const tabs={overview:'管理看板',students:'学员管理',classes:'班级课程',attendance:'上课签到',accounts:'授课教师',payroll:'工资计算'};
 const fields={
@@ -74,11 +74,10 @@ function timeRange(current){
  start.setAttribute('aria-label','上课开始时间');
  end.setAttribute('aria-label','上课结束时间');
  start.append(new Option('开始时间',''),...halfHours.map(time=>new Option(time,time)));
- const endTimes=[...halfHours,'24:00'];
- end.append(new Option('结束时间',''),...endTimes.map(time=>new Option(time,time)));
+ end.append(new Option('结束时间',''),...halfHours.map(time=>new Option(time,time)));
  const parts=current.split(/\s*[-–—～~]\s*/u);
  const [from,to]=parts;
- if(parts.length===2&&halfHours.includes(from)&&endTimes.includes(to)&&from<to){
+ if(parts.length===2&&halfHours.includes(from)&&halfHours.includes(to)&&from<to){
   start.value=from;
   end.value=to;
  }else if(current){

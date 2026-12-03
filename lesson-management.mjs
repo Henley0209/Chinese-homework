@@ -15,7 +15,7 @@ const fields={
   ['classId','所在班级','classes',false],['enrolled','报名日期','date',false]
  ],
  classes:[
-  ['code','班级编号','text',false],['name','班级名称','text',false],['teacher','授课教师','text',false],
+  ['code','班级编号','text',false],['name','班级名称','text',false],['teacher','授课教师','teacher-account',false],
   ['days','每周上课日','text',false],['time','上课时间','text',false],
   ['start','开课日期','date',false],['end','预计结课日期','date',false],['hours','总课时','number',false],
   ['room','教室','text',false],['notes','备注','textarea',false]
@@ -792,11 +792,19 @@ function createPanel(dialog,requireTeacher,getPassword){
    const group=element('label',label);
    const records=type==='students'?[]:data[type];
    const courseLabels=type==='classes'?classLabels(records):[];
-   const options=records?records.map((record,i)=>[record.id,courseLabels[i]]):
+   let options=records?records.map((record,i)=>[record.id,courseLabels[i]]):
     type==='status'?statuses.map(status=>[status,status]):type==='duration'?durationOptions:null;
+   if(type==='teacher-account'){
+    const names=[...new Set((shared?.accounts??[]).filter(account=>!account.disabled).map(account=>account.name))];
+    names.sort((a,b)=>a.localeCompare(b,'zh'));
+    options=names.map(name=>[name,name]);
+    if(item.teacher&&!names.includes(item.teacher))options.unshift([item.teacher,item.teacher+'（原记录）']);
+   }
    const input=element(options?'select':type==='textarea'?'textarea':'input');
    if(options){
-    input.append(new Option(view==='students'&&key==='classId'?'待分班':'请选择',''),...options.map(([id,name])=>new Option(name,id)));
+    const placeholder=type==='teacher-account'?(options.length?'请选择授课教师':'暂无可选授课教师'):
+     view==='students'&&key==='classId'?'待分班':'请选择';
+    input.append(new Option(placeholder,''),...options.map(([id,name])=>new Option(name,id)));
    }else if(type==='textarea'){
     input.rows=3;
     input.maxLength=1000;

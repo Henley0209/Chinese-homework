@@ -7,6 +7,9 @@ import {monthlyPayroll,payrollGroup} from './lesson-payroll-chart.mjs?v=1';
 
 const storageKey='qinglan-lesson-management-v1';
 const durationOptions=[[60,'1 小时'],[90,'1.5 小时']];
+const weekdays=['周一','周二','周三','周四','周五','周六','周日'];
+const halfHours=Array.from({length:48},(_,index)=>
+ String(Math.floor(index/2)).padStart(2,'0')+(index%2?':30':':00'));
 const statuses=['出勤','补课','缺勤','请假'];
 const tabs={overview:'管理看板',students:'学员管理',classes:'班级课程',attendance:'上课签到',accounts:'授课教师',payroll:'工资计算'};
 const fields={
@@ -16,7 +19,7 @@ const fields={
  ],
  classes:[
   ['code','班级编号','text',false],['name','班级名称','text',false],['teacher','授课教师','teacher-account',false],
-  ['days','每周上课日','text',false],['time','上课时间','text',false],
+  ['days','每周上课日','weekdays',false],['time','上课时间','time-range',false],
   ['start','开课日期','date',false],['end','预计结课日期','date',false],['hours','总课时','number',false],
   ['room','教室','text',false],['notes','备注','textarea',false]
  ],
@@ -36,6 +39,60 @@ function element(tag,text){
  const node=document.createElement(tag);
  if(text!==undefined)node.textContent=text;
  return node;
+}
+
+function multiChoice(label,options,current){
+ const dropdown=element('details');
+ dropdown.className='lesson-multi-choice';
+ const summary=element('summary');
+ const list=element('div');
+ const selected=new Set(options.includes(current)?[current]:current.split(/、|[,，]/u).map(value=>value.trim()).filter(Boolean));
+ const checks=[...new Set([...options,...selected])].map(name=>{
+  const row=element('label');
+  const check=element('input');
+  check.type='checkbox';
+  check.value=name;
+  check.checked=selected.has(name);
+  row.append(check,document.createTextNode(options.includes(name)?name:name+'（原记录）'));
+  list.append(row);
+  return check;
+ });
+ const value=()=>checks.filter(check=>check.checked).map(check=>check.value).join('、');
+ const initial=value();
+ const update=()=>{summary.textContent=value()||'请选择'+label;};
+ dropdown.addEventListener('change',update);
+ dropdown.append(summary,list);
+ update();
+ return [dropdown,()=>value()===initial?current:value()];
+}
+
+function timeRange(current){
+ const wrapper=element('div');
+ wrapper.className='lesson-time-range';
+ const start=element('select');
+ const end=element('select');
+ start.setAttribute('aria-label','上课开始时间');
+ end.setAttribute('aria-label','上课结束时间');
+ start.append(new Option('开始时间',''),...halfHours.map(time=>new Option(time,time)));
+ const endTimes=[...halfHours,'24:00'];
+ end.append(new Option('结束时间',''),...endTimes.map(time=>new Option(time,time)));
+ const parts=current.split(/\s*[-–—～~]\s*/u);
+ const [from,to]=parts;
+ if(parts.length===2&&halfHours.includes(from)&&endTimes.includes(to)&&from<to){
+  start.value=from;
+  end.value=to;
+ }else if(current){
+  start.append(new Option(current+'（原记录）','legacy',false,true));
+ }
+ wrapper.append(start,document.createTextNode('至'),end);
+ return [wrapper,()=>{
+  if(start.value==='legacy'&&!end.value)return current;
+  if(!start.value&&!end.value)return '';
+  if(!halfHours.includes(start.value)||!end.value||start.value>=end.value){
+   throw Error('请选择开始和结束时间，结束时间须晚于开始时间。');
+  }
+  return start.value===from&&end.value===to?current:start.value+'-'+end.value;
+ }];
 }
 
 function button(label,action,className='quiet'){
@@ -788,22 +845,29 @@ function createPanel(dialog,requireTeacher,getPassword){
   form.className='lesson-form';
   const heading=element('h3',(item.id?'编辑':'新增')+recordNames[view]);
   const controls={};
+  const readValues={};
   for(const [key,label,type='text',required=true] of fields[view]){
+   if(type==='teacher-account'||type==='weekdays'||type==='time-range'){
+    const group=element('div');
+    group.className='lesson-class-field';
+    const current=item[key]??'';
+    const options=type==='weekdays'?weekdays:type==='teacher-account'?
+     [...new Set((shared?.accounts??[]).filter(account=>!account.disabled).map(account=>account.name))]
+      .sort((a,b)=>a.localeCompare(b,'zh')):[];
+    const [control,read]=type==='time-range'?timeRange(current):multiChoice(label,options,current);
+    readValues[key]=read;
+    group.append(element('span',label),control);
+    form.append(group);
+    continue;
+   }
    const group=element('label',label);
    const records=type==='students'?[]:data[type];
    const courseLabels=type==='classes'?classLabels(records):[];
-   let options=records?records.map((record,i)=>[record.id,courseLabels[i]]):
+   const options=records?records.map((record,i)=>[record.id,courseLabels[i]]):
     type==='status'?statuses.map(status=>[status,status]):type==='duration'?durationOptions:null;
-   if(type==='teacher-account'){
-    const names=[...new Set((shared?.accounts??[]).filter(account=>!account.disabled).map(account=>account.name))];
-    names.sort((a,b)=>a.localeCompare(b,'zh'));
-    options=names.map(name=>[name,name]);
-    if(item.teacher&&!names.includes(item.teacher))options.unshift([item.teacher,item.teacher+'（原记录）']);
-   }
    const input=element(options?'select':type==='textarea'?'textarea':'input');
    if(options){
-    const placeholder=type==='teacher-account'?(options.length?'请选择授课教师':'暂无可选授课教师'):
-     view==='students'&&key==='classId'?'待分班':'请选择';
+    const placeholder=view==='students'&&key==='classId'?'待分班':'请选择';
     input.append(new Option(placeholder,''),...options.map(([id,name])=>new Option(name,id)));
    }else if(type==='textarea'){
     input.rows=3;
@@ -855,7 +919,8 @@ function createPanel(dialog,requireTeacher,getPassword){
     controls.studentId.value=students.some(student=>student.id===currentStudent)?currentStudent:'';
    }
    controls.classId.addEventListener('change',()=>{
-    controls.teacher.value=data.classes.find(course=>course.id===controls.classId.value)?.teacher??'';
+    const teacher=data.classes.find(course=>course.id===controls.classId.value)?.teacher??'';
+    controls.teacher.value=teacher.includes('、')?'':teacher;
     showRoster();
     message.textContent='';
    });
@@ -877,7 +942,7 @@ function createPanel(dialog,requireTeacher,getPassword){
     const records=latest[view];
     const entry={id:item.id??crypto.randomUUID()};
     for(const [key,,type,required=true] of fields[view]){
-     const value=controls[key].value.trim();
+     const value=readValues[key]?readValues[key]():controls[key].value.trim();
      if(required&&!value)throw Error('请填写所有必填字段。');
      entry[key]=type==='number'||type==='duration'?(value?Number(value):null):value;
     }

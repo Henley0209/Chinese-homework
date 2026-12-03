@@ -299,3 +299,36 @@
  padding: 0;
  accent-color: var(--blue);
 }
+
+#lesson-management .lesson-class-field {
+ display: grid;
+ align-content: start;
+ gap: 4px;
+ min-width: 0;
+}
+#lesson-management .lesson-multi-choice {
+ border: 1px solid var(--line);
+ border-radius: 8px;
+}
+#lesson-management .lesson-multi-choice summary {
+ padding: 8px 12px;
+ cursor: pointer;
+ overflow-wrap: anywhere;
+}
+#lesson-management .lesson-multi-choice > div {
+ max-height: 14rem;
+ overflow: auto;
+ padding: 0 12px 8px;
+}
+#lesson-management .lesson-multi-choice label {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+ padding-block: 4px;
+}
+#lesson-management .lesson-time-range {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+ align-items: center;
+ gap: 8px;
+}

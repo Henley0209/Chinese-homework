@@ -72,7 +72,7 @@ async function snapshot(storage){
 
 function validRecord(group,item){
  if(!id(item?.id))return false;
- if(group==='classes')return ['code','name','teacher','days','time','room'].every(key=>text(item[key],120))&&
+ if(group==='classes')return ['code','name','days','time','room'].every(key=>text(item[key],120))&&text(item.teacher,10000)&&
   ['start','end'].every(key=>item[key]===''||lessonDate(item[key]))&&(!item.start||!item.end||item.start<=item.end)&&
   (item.hours===null||integer(item.hours,10000))&&text(item.notes,1000);
  if(group==='students')return text(item.name,120)&&text(item.phone,120)&&

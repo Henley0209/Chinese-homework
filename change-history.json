@@ -2254,6 +2254,14 @@
       "changes": [
         "Use teaching account roster in class teacher dropdown"
       ]
+    },
+    {
+      "version": "V0281",
+      "updatedAt": "2026-12-03T07:46:31Z",
+      "commit": "672f1f91cc30df19c7bfa96927ccb52e9b1ba3c7",
+      "changes": [
+        "Support multiple class teachers and weekly schedule selections"
+      ]
     }
   ]
 }

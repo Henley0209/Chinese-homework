@@ -2246,6 +2246,14 @@
       "changes": [
         "Remove teacher password length limits"
       ]
+    },
+    {
+      "version": "V0280",
+      "updatedAt": "2026-12-03T07:35:26Z",
+      "commit": "2fdf98cd135d57d5bda0b80f50d2d98da1daec14",
+      "changes": [
+        "Use teaching account roster in class teacher dropdown"
+      ]
     }
   ]
 }
